@@ -41,7 +41,7 @@ class App():
         self.ventana.bind("<Escape>", lambda event: self.ventana.attributes("-fullscreen", False))
         self.main()
 
-    # ------Utilidades-------
+    # -------Utilidades--------
 
     def maximizar(self):
         try:
