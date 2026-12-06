@@ -2,6 +2,7 @@
 
 - **Paginación visible:** Clientes, Ventas y Usuarios ahora tienen scroll (`CTkScrollableFrame`, el mismo que usan los formularios). Con Windows al 150 % la tabla no cabía en la pantalla y la barra de páginas quedaba oculta.
 - **main.py limpio:** la clase `App` pasa a `controllers/aplicacion.py`. `main.py` solo crea la ventana, le pone el ícono y arranca la App, como sugirió el Ing. Dagoberto Fiscal.
+- **Logos en la hoja de impresión:** `views/impresion.py` buscaba los logos en la carpeta `recursos`, que desde la versión MVC se llama `resources`; la hoja se imprimía sin el logo de Eclipse ni el de Eclipcom.
 - `settings/config.json` queda con la versión `Beta 0.2.2`.
 
 ---

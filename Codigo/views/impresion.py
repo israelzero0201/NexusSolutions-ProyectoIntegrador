@@ -13,7 +13,8 @@ from settings.permisos import puede
 # que muestra el cuadro de impresión (ahí también se puede elegir "Guardar como PDF").
 # No necesita instalar nada extra.
 
-RECURSOS = Path(__file__).resolve().parent.parent / "recursos"
+# La carpeta se llama "resources" desde la versión MVC; con "recursos" la hoja salía sin logos.
+RECURSOS = Path(__file__).resolve().parent.parent / "resources"
 LOGO_EMPRESA = RECURSOS / "logo_eclipse.png"     # Eclipse Comunicaciones (encabezado)
 LOGO_APP = RECURSOS / "eclipcom.png"             # Eclipcom (pie de página, más pequeño)
 ESTADOS = {"pendiente": "Pendiente", "asignada": "Asignada", "en_proceso": "En proceso",
