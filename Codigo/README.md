@@ -16,7 +16,7 @@ Proyecto Integrador I · Universidad Tecnológica de Durango · Grupo 4°A · se
 ## Estructura (MVC)
 
 ```
-main.py                 Punto de entrada: abre la ventana y cambia entre pantallas (clase App)
+main.py                 Punto de entrada: crea la ventana y arranca la App (nada más)
 models/                 MODELO: datos y acceso a la base de datos
     conexion.py, cliente.py, orden.py, trabajador.py
 views/                  VISTA: pantallas en CustomTkinter, sin lógica de negocio
@@ -25,6 +25,7 @@ views/                  VISTA: pantallas en CustomTkinter, sin lógica de negoci
     clientes.py, formularioCliente.py, ventas.py, formularioVenta.py
     usuarios.py, formularioUsuario.py, configuracion.py
 controllers/            CONTROLADOR: permisos, validaciones y navegación
+    aplicacion.py       App: configura la ventana, arranca y cambia entre pantallas
     base.py             Utilidades comunes (permisos, mensajes, autor)
     inicioSesion.py, clientes.py, ventas.py, usuarios.py, configuracion.py
 settings/               Permisos por rol (permisos.py), sesión y config.json
