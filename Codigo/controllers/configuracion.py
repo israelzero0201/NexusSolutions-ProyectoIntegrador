@@ -18,3 +18,4 @@ class ConfiguracionControlador(ControladorBase):
         generalConfiguracion.GeneralConfig.guardar("color", acento)
         self.ventana.configure(fg_color=Colors.BG)
         self.app.cambiar_configuracion()
+        

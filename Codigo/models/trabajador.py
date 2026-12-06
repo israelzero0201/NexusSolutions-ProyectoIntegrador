@@ -115,7 +115,7 @@ class Trabajadores:
     @staticmethod
     def hay_administrador():
         # True si existe al menos un usuario activo que pueda dar de alta usuarios
-        # (Ingeniero, Administrativo o Dueño). Si no hay, se muestra la configuración inicial.
+        # (hoy solo el Dueño). Si no hay, se muestra la configuración inicial.
         try:
             cursor.execute("select rol from trabajadores where status = 'activo'")
             return any(puede("editar_usuarios", fila[0]) for fila in cursor.fetchall())

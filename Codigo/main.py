@@ -12,7 +12,6 @@ from controllers.configuracion import ConfiguracionControlador
 
 from models.trabajador import Trabajadores
 from models.conexion import conexion, cursor
-from models import migraciones
 from settings import sesion
 
 class App():
@@ -41,7 +40,7 @@ class App():
         self.ventana.bind("<Escape>", lambda event: self.ventana.attributes("-fullscreen", False))
         self.main()
 
-    # -------Utilidades--------
+    # ------Utilidades-------
 
     def maximizar(self):
         try:
@@ -123,17 +122,6 @@ class App():
             messagebox.showerror(title="Eclipcom",
                                  message="No se pudo conectar con la base de datos eclipse_ordenes.\n"
                                          "Verifica que MySQL esté encendido (XAMPP) y vuelve a abrir el programa.")
-            self.ventana.destroy()
-            return
-
-        try:
-            agregadas = migraciones.actualizar_bd()
-            if agregadas:
-                print("Columnas agregadas a la base de datos:", ", ".join(agregadas))
-        except Exception as e:
-            messagebox.showerror(title="Eclipcom",
-                                 message=f"No se pudo actualizar la base de datos:\n{e}\n\n"
-                                         "Revisa que el usuario de MySQL tenga permiso para modificar tablas.")
             self.ventana.destroy()
             return
 

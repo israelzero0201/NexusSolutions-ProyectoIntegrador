@@ -35,7 +35,7 @@ class SesionControlador(ControladorBase):
 
     def bienvenida_admin(self):
         self.app.vista_menuPrincipal()
-        dialogo(self.ventana, "¡Listo! Ya eres administrador de Eclipcom",
+        dialogo(self.ventana, "¡Listo! Ya eres el dueño de Eclipcom",
                 "Ahora da de alta a tu equipo (ingenieros, administrativos y técnicos) en el módulo Usuarios.",
                 [("Después", None, "contorno"), ("Ir a Usuarios", self.app.cambiar_usuarios, "primario")], ancho=420)
 
@@ -44,8 +44,8 @@ class SesionControlador(ControladorBase):
     def crear_primer_admin_controller(self, nombre, usuario, contrasena, rol):
         # Solo funciona mientras NO exista ningún administrador; después ya no se puede usar
         if Trabajadores.hay_administrador() or not puede("editar_usuarios", rol):
-            dialogo(self.ventana, "Ya existe un administrador",
-                    "Inicia sesión y pide a administración que te dé de alta en Usuarios.",
+            dialogo(self.ventana, "Ya existe un dueño",
+                    "Inicia sesión y pide al dueño que te dé de alta en Usuarios.",
                     al_cerrar=lambda: self.ventana.after(150, self.vista_inicioSesion))
             return
         if Trabajadores.existeUsuario(usuario):

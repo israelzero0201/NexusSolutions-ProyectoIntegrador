@@ -9,7 +9,9 @@ from settings import sesion
 ROLES = ("Tecnico", "Ingeniero", "Administrativo", "Dueño")
 TODOS = ROLES
 GESTION = ("Ingeniero", "Administrativo", "Dueño")      # ejecutivos, ingenieros y administración
-DIRECCION = ("Ingeniero", "Dueño")                      # los únicos que pueden eliminar
+DIRECCION = ("Ingeniero", "Dueño")                      # pueden eliminar la bitácora
+FINANZAS = ("Administrativo", "Dueño")                  # los únicos que ven dinero
+DUENO = ("Dueño",)                                      # el único que agrega, edita y elimina usuarios
 
 PERMISOS = {
     "ver_ventas": TODOS,
@@ -18,15 +20,16 @@ PERMISOS = {
     "editar_ventas": GESTION,           # edición completa: cliente, proyecto, concepto, anticipo, cancelar
     "asignar_tecnicos": GESTION,
     "imprimir_ventas": TODOS,
-    "registrar_pagos": GESTION,         # anticipos y abonos
-    "eliminar_pagos": DIRECCION,
+    "ver_dinero": FINANZAS,             # precios, totales, anticipos, abonos y saldos (en pantalla, impresión y bitácora)
+    "registrar_pagos": FINANZAS,        # anticipos y abonos
+    "eliminar_pagos": DUENO,
     "escribir_bitacora": TODOS,         # notas: avances, material, problemas, pendientes
     "eliminar_bitacora": DIRECCION,
     "ver_clientes": TODOS,              # el técnico ve la información del cliente (sin editar)
     "editar_clientes": GESTION,
-    "ver_usuarios": GESTION,
-    "editar_usuarios": GESTION,
-    "eliminar_usuarios": DIRECCION,     # administrativos no pueden eliminar usuarios
+    "ver_usuarios": GESTION,            # Ingeniero y Administrativo solo pueden verlos
+    "editar_usuarios": DUENO,           # agregar y modificar usuarios: solo el Dueño
+    "eliminar_usuarios": DUENO,
 }
 
 # Lo que un técnico puede cambiar de una venta ya registrada.
@@ -37,12 +40,13 @@ CAMPOS_VENTA_PARCIAL = ("direccion", "fecha", "hora", "estado")
 ESTADOS_SOLO_GESTION = ("cancelada",)
 
 DESCRIPCIONES = {
-    "Tecnico": "Consulta ventas y clientes, registra ventas nuevas, actualiza dirección, fecha, hora "
-               "y estado, y escribe en la bitácora.",
-    "Ingeniero": "Acceso completo, incluido eliminar usuarios, pagos y la bitácora.",
-    "Administrativo": "Acceso completo a clientes, ventas, pagos, técnicos y usuarios, "
-                      "pero no puede eliminar usuarios, pagos ni la bitácora.",
-    "Dueño": "Acceso completo, incluido eliminar usuarios, pagos y la bitácora.",
+    "Tecnico": "Consulta ventas y clientes (sin ver dinero), registra ventas nuevas, actualiza dirección, "
+               "fecha, hora y estado, y escribe en la bitácora.",
+    "Ingeniero": "Gestiona ventas, clientes y técnicos y consulta usuarios, pero no ve dinero "
+                 "ni agrega o modifica usuarios.",
+    "Administrativo": "Gestiona ventas, clientes, pagos y técnicos, ve el dinero y consulta usuarios, "
+                      "pero no agrega ni modifica usuarios.",
+    "Dueño": "Acceso total: todo lo anterior, además de agregar, modificar y eliminar usuarios.",
 }
 
 

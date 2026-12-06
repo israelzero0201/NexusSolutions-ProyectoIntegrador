@@ -22,7 +22,7 @@ class Customers(ctk.CTkFrame):
         self.filtrados = []
         self.clientes = self._cargar_clientes()
 
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "clientes", users=users, settings=settings)
         self._build_content()
         self._refrescar()

@@ -27,7 +27,8 @@ class UsuariosControlador(ControladorBase):
         vista.grid(row=0, column=0, sticky="nsew")
 
     def vista_editar_usuario(self, id):
-        if not self.tiene_permiso("editar_usuarios"):
+        # Ingeniero y Administrativo entran en solo lectura; solo el Dueño puede modificar
+        if not self.tiene_permiso("ver_usuarios"):
             return
         usuario = Trabajadores.consultar_id(id)
         if usuario is None:

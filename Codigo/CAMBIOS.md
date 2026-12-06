@@ -1,4 +1,48 @@
+# Versión 5.4.1 (Beta 0.2.1): correcciones antes de la entrega (5 de diciembre de 2026)
+
+- **DEF-02 (folio):** el folio vuelve al formato `OT-AAAA-NNNN` (RN-08), por ejemplo `OT-2026-0006`. Lo usan la lista de ventas, el detalle, la búsqueda, los mensajes y la hoja impresa.
+- **DEF-01 (flujo de estatus):** una orden *pendiente* ya no puede pasar a *en proceso* sin que antes se le asigne un técnico (RN-11). Al asignar un técnico la orden pasa sola a *asignada*.
+- **Pruebas:** se agrega la carpeta `tests/` con las 12 pruebas unitarias (`pytest`). Se ejecutan desde esta carpeta con `python -m pytest tests`.
+- Se quita `views/xd.py`, que no formaba parte del sistema, y las carpetas `__pycache__`; se agrega `.gitignore`.
+- `settings/config.json` queda con la versión `Beta 0.2.1`.
+
+---
+
+# Versión 5.4 (Beta 0.2): roles según lo acordado con el equipo
+
+## Quién puede qué (se configura en `settings/permisos.py`)
+| Acción | Técnico | Ingeniero | Administrativo | Dueño |
+|---|---|---|---|---|
+| Ver dinero (precios, totales, anticipos, pagos, saldos) | ✗ | ✗ | ✓ | ✓ |
+| Registrar anticipos y abonos | ✗ | ✗ | ✓ | ✓ |
+| Quitar pagos | ✗ | ✗ | ✗ | ✓ |
+| Ver usuarios | ✗ | ✓ (solo lectura) | ✓ (solo lectura) | ✓ |
+| Agregar, modificar y eliminar usuarios | ✗ | ✗ | ✗ | ✓ |
+| Todo lo demás (ventas, clientes, técnicos, bitácora) | como antes | como antes | como antes | ✓ todo |
+
+## Cambios
+- **Dinero oculto** para Técnico e Ingeniero en: lista de ventas (columna y total del periodo), detalle de venta (precio, importe, IVA, anticipo, pagos y saldo), ventas de un cliente, hoja impresa y bitácora (los montos de las notas se muestran como `$•••`).
+- **Venta nueva sin acceso a dinero**: se registra con total $0.00. Administración captura el precio después con *Editar concepto* (el detalle avisa «Falta definir el precio»).
+- **Usuarios en solo lectura** para Ingeniero y Administrativo: sin *Nuevo usuario*, el botón de la tabla dice *Ver* y el formulario aparece bloqueado.
+- **El controlador vuelve a revisar** todo: aunque alguien mande montos o cambios de usuarios, se ignoran.
+- **Configuración inicial**: la primera cuenta ahora es de **Dueño** (único rol que da de alta usuarios). Si en la BD no hay ningún Dueño activo, aparece esa pantalla.
+
+---
+
+# Version 5.3 (Beta 0.1)
+Se elimino la verificacion de integridad de la base de datos ya que creaba varios conflictos y por que en la version final realmente no es necesaria ademas de correguir bug de ejecusion del instalador y la aplicacion en Windows.
+
 # Versión 5.2 (Alpha 0.6.2)
+Primeras pruebas del instalador y el sistema como aplicación ejecutable en el sistema operativo Windows, deteccion de bugs y errores jumto con el usuario donde se detecto lo siguiente: 
+  - Hacer boton de desliz en el cambio de tema de claro a oscuro 
+  - Botón guía rápida esquina superior derecha
+  - Deslizador de usuarios no se visualizan bien..
+  - Hora de inicio cambiar de pm a AM 
+  - Opcional en dirección poder ingresar a Google Maps para marcar el sitio. 
+  - Revisar que en el ejecutable no guarda los datos de la venta.  
+  - Dueño y administrativo deben de ver el precio total de las compras nada más.
+  - Hay un problema al agregar más técnicos a la misma orden.
+  - Que no saque después de guardar cambios en la venta y en los usuarios.
 
 ## Reorganización de arquitectura (MVC y estructura estándar en inglés)
 Se reestructuró todo el proyecto para separar responsabilidades en capas claras bajo el patrón **Modelo-Vista-Controlador (MVC)** y estandarizar los nombres de paquetes y rutas:

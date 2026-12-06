@@ -1,5 +1,6 @@
 import datetime
 import json
+import re
 from models.conexion import cursor, conexion, deshacer
 
 class ordenTrabajo:
@@ -37,14 +38,51 @@ class ordenTrabajo:
         self._pagos = pagos or []          # lista de pagos (anticipos y abonos)
         self._bitacora = bitacora          # texto de la bitácora (notas)
 
+    def _id_levantada_por(self):
+        if not self._levantadaPor:
+            return None
+        nombre = str(self._levantadaPor).split(" (", 1)[0].strip()
+        cursor.execute("select id_trabajadores from trabajadores where nombre = %s limit 1", (nombre,))
+        fila = cursor.fetchone()
+        if fila:
+            return fila[0]
+        try:
+            from settings import sesion
+            actual = sesion.actual()
+            return int(actual["id"]) if actual.get("id") else None
+        except (ImportError, TypeError, ValueError):
+            return None
+
+    def _guardar_direccion(self, id_orden):
+        calle = (self._calle or "").strip() or "Sin especificar"
+        numero = (self._numero or "").strip() or "S/N"
+        colonia = (self._colonia or "").strip() or "Sin especificar"
+        cursor.execute("select id_orden_direccion from ordenes_direccion where id_orden = %s", (id_orden,))
+        fila = cursor.fetchone()
+        if fila:
+            cursor.execute("update ordenes_direccion set calle = %s, numero = %s, colonia = %s where id_orden = %s",
+                           (calle, numero, colonia, id_orden))
+        else:
+            cursor.execute("insert into ordenes_direccion (id_orden, calle, numero, colonia) values (%s, %s, %s, %s)",
+                           (id_orden, calle, numero, colonia))
+
     def crearOrden(self):
         try:
-            cursor.execute("insert into ordenes_info (id_cliente, tipo, direccion_sitio, descripcion, fecha_programada, hora_inicio, status, monto_total, anticipo_pagado, "
-                           "concepto, cantidad, precio_unitario, con_iva, monto_anticipo, calle, numero, colonia, levantada_por, pagos, bitacora) "
-                           "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                           self._datos() + (json.dumps(self._pagos, ensure_ascii=False) if self._pagos else None, self._bitacora or None))
-            conexion.commit()
+            conexion.start_transaction()
+            cursor.execute(
+                "insert into ordenes_info (id_cliente, tipo, descripcion, fecha_programada, hora_inicio, status, "
+                "monto_total, anticipo_pagado, concepto, cantidad, precio_unitario, con_iva, monto_anticipo, "
+                "id_levantada_por, pagos) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (self._idCliente, self._tipo, self._descripcion or None, self._fechaProgramada or None,
+                 self._horaInicio or None, self._status, self._montoTotal or 0, self._anticipoPagado,
+                 self._concepto or None, self._cantidad or 1, self._precioUnitario,
+                 1 if self._conIva else 0, self._montoAnticipo or 0, self._id_levantada_por(),
+                 round(sum(float(p.get("monto", 0)) for p in self._pagos), 2) if self._pagos else 0))
             self._idOrden = cursor.lastrowid
+            self._guardar_direccion(self._idOrden)
+            if self._bitacora:
+                self._insertar_bitacora(self._idOrden, self._bitacora, self._id_levantada_por())
+            conexion.commit()
             return True
         except:
             deshacer()
@@ -52,9 +90,16 @@ class ordenTrabajo:
 
     def actualizarOrden(self, id):
         try:
-            cursor.execute("update ordenes_info set id_cliente = %s, tipo = %s, direccion_sitio = %s, descripcion = %s, fecha_programada = %s, hora_inicio = %s, status = %s, monto_total = %s, anticipo_pagado = %s, "
-                           "concepto = %s, cantidad = %s, precio_unitario = %s, con_iva = %s, monto_anticipo = %s, calle = %s, numero = %s, colonia = %s, levantada_por = %s "
-                           "where id_orden = %s", self._datos() + (id,))
+            conexion.start_transaction()
+            cursor.execute(
+                "update ordenes_info set id_cliente = %s, tipo = %s, descripcion = %s, fecha_programada = %s, "
+                "hora_inicio = %s, status = %s, monto_total = %s, anticipo_pagado = %s, concepto = %s, cantidad = %s, "
+                "precio_unitario = %s, con_iva = %s, monto_anticipo = %s, id_levantada_por = %s where id_orden = %s",
+                (self._idCliente, self._tipo, self._descripcion or None, self._fechaProgramada or None,
+                 self._horaInicio or None, self._status, self._montoTotal or 0, self._anticipoPagado,
+                 self._concepto or None, self._cantidad or 1, self._precioUnitario,
+                 1 if self._conIva else 0, self._montoAnticipo or 0, self._id_levantada_por(), id))
+            self._guardar_direccion(id)
             conexion.commit()
             return True
         except:
@@ -146,12 +191,17 @@ class ordenTrabajo:
 
     @staticmethod
     def statusPermitidos(actual):
-        # Estados a los que puede pasar una orden desde su estado actual (incluye el actual)
+        # Estados a los que puede pasar una orden desde su estado actual (incluye el actual) (RN-11).
+        # Flujo: pendiente -> asignada -> en_proceso -> concluida. Una orden pendiente no pasa a
+        # en_proceso sin que antes se le asigne un técnico (DEF-01), y solo se concluye si está
+        # asignada o en proceso.
         if actual in ordenTrabajo.CERRADOS:
             return [actual]
         permitidos = []
         for status in ordenTrabajo.STATUS:
             if status == "concluida" and actual not in ("asignada", "en_proceso"):
+                continue
+            if status == "en_proceso" and actual == "pendiente":
                 continue
             permitidos.append(status)
         return permitidos
@@ -186,14 +236,23 @@ class ordenTrabajo:
             return False
 
     # Una orden puede tener varios técnicos: se juntan en un solo texto para no repetir la orden
-    CONSULTA = ("select o.id_orden, o.id_cliente, o.tipo, o.direccion_sitio, o.descripcion, o.fecha_programada, "
+    CONSULTA = ("select o.id_orden, o.id_cliente, o.tipo, "
+                "concat_ws(', ', concat_ws(' ', d.calle, nullif(concat('#', nullif(d.numero, 'S/N')), '#')), "
+                "concat('Col. ', d.colonia)), o.descripcion, o.fecha_programada, "
                 "o.hora_inicio, o.status, o.monto_total, o.anticipo_pagado, "
                 "(select group_concat(t.nombre separator ', ') from ordenes_tecnicos ot "
                 "join trabajadores t on t.id_trabajadores = ot.id_trabajadores "
                 "where ot.id_orden_trabajo = o.id_orden), "
-                "o.concepto, o.cantidad, o.precio_unitario, o.con_iva, o.monto_anticipo, o.calle, o.numero, o.colonia, o.levantada_por, "
-                "o.pagos, o.bitacora "
-                "from ordenes_info o")
+                "o.concepto, o.cantidad, o.precio_unitario, o.con_iva, o.monto_anticipo, "
+                "d.calle, d.numero, d.colonia, tlev.nombre, o.pagos, "
+                "(select group_concat(concat('── ', date_format(b.fecha, '%d/%m/%Y'), ' ', "
+                "time_format(b.hora, '%H:%i'), ' · ', coalesce(tb.nombre, 'Usuario'), "
+                "' ──\\n', b.bitacora, '\\n\\n') order by b.id_bitacora separator '') "
+                "from bitacora b left join trabajadores tb on tb.id_trabajadores = b.id_trabajadores "
+                "where b.id_ordenes_info = o.id_orden and b.status = 1) "
+                "from ordenes_info o "
+                "left join ordenes_direccion d on d.id_orden = o.id_orden "
+                "left join trabajadores tlev on tlev.id_trabajadores = o.id_levantada_por")
 
     @staticmethod
     def a_dict(fila):
@@ -201,6 +260,7 @@ class ordenTrabajo:
         if fila is None:
             return None
         venta = dict(zip(ordenTrabajo.CAMPOS, fila))
+        venta["direccion"] = ordenTrabajo.componer_direccion(venta["calle"], venta["numero"], venta["colonia"])
         venta["pagos"] = ordenTrabajo._leer_pagos(venta["pagos"], venta["monto_anticipo"], venta["fecha"])
         return venta
 
@@ -209,38 +269,32 @@ class ordenTrabajo:
     #   [{"fecha": "2026-11-24", "monto": 1000.0, "tipo": "Anticipo", "registro": "Ana (Administrativo)", "nota": ""}, ...]
     # -------------------------------------------------------------------------------------------------------------------------
     @staticmethod
-    def _leer_pagos(texto, monto_anticipo, fecha):
-        try:
-            pagos = json.loads(texto) if texto else []
-        except (TypeError, ValueError):
-            pagos = []
-        if not isinstance(pagos, list):
-            pagos = []
-        # Ventas de la v4: solo tenían el monto del anticipo, se muestra como un solo pago
-        if not pagos and float(monto_anticipo or 0) > 0:
-            pagos = [{"fecha": fecha.isoformat() if isinstance(fecha, datetime.date) else str(fecha or ""),
-                      "monto": float(monto_anticipo), "tipo": "Anticipo", "registro": "Registro anterior", "nota": ""}]
-        return pagos
+    def _leer_pagos(valor, monto_anticipo, fecha):
+        # En la nueva estructura pagos es DECIMAL: representa el total pagado.
+        total = float(valor if valor is not None else (monto_anticipo or 0))
+        if total <= 0:
+            return []
+        fecha_txt = fecha.isoformat() if isinstance(fecha, datetime.date) else str(fecha or "")
+        return [{"fecha": fecha_txt, "monto": total, "tipo": "Pagos acumulados",
+                 "registro": "Registro anterior", "nota": ""}]
 
     @staticmethod
     def agregarPago(idOrden, pago):
         try:
             conexion.start_transaction()
-            cursor.execute("select pagos, monto_anticipo, fecha_programada, monto_total, status from ordenes_info "
+            cursor.execute("select pagos, monto_anticipo, monto_total, status from ordenes_info "
                            "where id_orden = %s for update", (idOrden,))
             fila = cursor.fetchone()
-            if fila is None or fila[4] == "cancelada":
+            if fila is None or fila[3] == "cancelada":
                 deshacer()
                 return False
-            pagos = ordenTrabajo._leer_pagos(fila[0], fila[1], fila[2])
-            pagado = round(sum(float(p["monto"]) for p in pagos) + float(pago["monto"]), 2)
-            # No se puede pagar más que el total
-            if float(pago["monto"]) <= 0 or pagado > float(fila[3] or 0) + 0.001:
+            pagado_actual = float(fila[0] if fila[0] is not None else (fila[1] or 0))
+            pagado = round(pagado_actual + float(pago["monto"]), 2)
+            if float(pago["monto"]) <= 0 or pagado > float(fila[2] or 0) + 0.001:
                 deshacer()
                 return False
-            pagos.append(pago)
-            cursor.execute("update ordenes_info set pagos = %s, monto_anticipo = %s, anticipo_pagado = 1 where id_orden = %s",
-                           (json.dumps(pagos, ensure_ascii=False), pagado, idOrden))
+            cursor.execute("update ordenes_info set pagos = %s, anticipo_pagado = %s where id_orden = %s",
+                           (pagado, 1 if pagado > 0 else 0, idOrden))
             conexion.commit()
             return True
         except:
@@ -249,20 +303,21 @@ class ordenTrabajo:
 
     @staticmethod
     def quitarPago(idOrden, indice):
+        # La base nueva no almacena cada movimiento: se quita el total acumulado.
         try:
+            if indice != 0:
+                return None
             conexion.start_transaction()
-            cursor.execute("select pagos, monto_anticipo, fecha_programada from ordenes_info where id_orden = %s for update", (idOrden,))
+            cursor.execute("select pagos, monto_anticipo from ordenes_info where id_orden = %s for update", (idOrden,))
             fila = cursor.fetchone()
-            pagos = ordenTrabajo._leer_pagos(fila[0], fila[1], fila[2]) if fila else []
-            if not 0 <= indice < len(pagos):
+            if not fila or float(fila[0] if fila[0] is not None else (fila[1] or 0)) <= 0:
                 deshacer()
                 return None
-            quitado = pagos.pop(indice)
-            pagado = round(sum(float(p["monto"]) for p in pagos), 2)
-            cursor.execute("update ordenes_info set pagos = %s, monto_anticipo = %s, anticipo_pagado = %s where id_orden = %s",
-                           (json.dumps(pagos, ensure_ascii=False), pagado, 1 if pagos else 0, idOrden))
+            monto = float(fila[0] if fila[0] is not None else (fila[1] or 0))
+            cursor.execute("update ordenes_info set pagos = 0, monto_anticipo = 0, anticipo_pagado = 0 where id_orden = %s",
+                           (idOrden,))
             conexion.commit()
-            return quitado
+            return {"fecha": "", "monto": monto, "tipo": "Pagos acumulados", "registro": "Registro", "nota": ""}
         except:
             deshacer()
             return None
@@ -304,10 +359,28 @@ class ordenTrabajo:
         return f"── {datetime.datetime.now():%d/%m/%Y %H:%M} · {autor} ──\n{texto.strip()}\n\n"
 
     @staticmethod
+    def _insertar_bitacora(idOrden, texto, idTrabajador):
+        if not idTrabajador:
+            from settings import sesion
+            idTrabajador = sesion.actual().get("id")
+        if not idTrabajador:
+            cursor.execute("select id_trabajadores from trabajadores order by id_trabajadores limit 1")
+            fila = cursor.fetchone()
+            idTrabajador = fila[0] if fila else None
+        if not idTrabajador:
+            raise ValueError("No hay trabajador para registrar la bitácora")
+        ahora = datetime.datetime.now()
+        cursor.execute("insert into bitacora (id_ordenes_info, id_trabajadores, bitacora, fecha, hora, status) "
+                       "values (%s, %s, %s, %s, %s, 1)",
+                       (idOrden, idTrabajador, texto.strip(), ahora.date(), ahora.time()))
+
+    @staticmethod
     def agregarNota(idOrden, autor, texto):
         try:
-            cursor.execute("update ordenes_info set bitacora = concat(ifnull(bitacora, ''), %s) where id_orden = %s",
-                           (ordenTrabajo.entradaBitacora(autor, texto), idOrden))
+            from settings import sesion
+            conexion.start_transaction()
+            ordenTrabajo._insertar_bitacora(idOrden, ordenTrabajo.entradaBitacora(autor, texto),
+                                           sesion.actual().get("id"))
             conexion.commit()
             return True
         except:
@@ -316,10 +389,12 @@ class ordenTrabajo:
 
     @staticmethod
     def borrarBitacora(idOrden, autor):
-        # Se borra todo, pero queda anotado quién la eliminó y cuándo
         try:
-            cursor.execute("update ordenes_info set bitacora = %s where id_orden = %s",
-                           (ordenTrabajo.entradaBitacora(autor, "Se eliminó la bitácora anterior."), idOrden))
+            from settings import sesion
+            conexion.start_transaction()
+            cursor.execute("update bitacora set status = 0 where id_ordenes_info = %s", (idOrden,))
+            ordenTrabajo._insertar_bitacora(idOrden, ordenTrabajo.entradaBitacora(autor, "Se eliminó la bitácora anterior."),
+                                           sesion.actual().get("id"))
             conexion.commit()
             return True
         except:
@@ -327,9 +402,18 @@ class ordenTrabajo:
             return False
 
     @staticmethod
+    def ocultar_montos(texto):
+        # Para quien no ve dinero: "Abono de $1,500.00. Saldo: $300.00" -> "Abono de $•••. Saldo: $•••"
+        return re.sub(r"\$\s?\d[\d,]*(?:\.\d+)?", "$•••", texto or "")
+
+    @staticmethod
     def bitacoraDe(idOrden):
         try:
-            cursor.execute("select bitacora from ordenes_info where id_orden = %s", (idOrden,))
+            cursor.execute("select group_concat(concat('── ', date_format(b.fecha, '%d/%m/%Y'), ' ', "
+                           "time_format(b.hora, '%H:%i'), ' · ', coalesce(t.nombre, 'Usuario'), "
+                           "' ──\\n', b.bitacora, '\\n\\n') order by b.id_bitacora separator '') "
+                           "from bitacora b left join trabajadores t on t.id_trabajadores = b.id_trabajadores "
+                           "where b.id_ordenes_info = %s and b.status = 1", (idOrden,))
             fila = cursor.fetchone()
             return (fila[0] or "") if fila else None
         except:
@@ -354,7 +438,7 @@ class ordenTrabajo:
 
     @staticmethod
     def componer_direccion(calle, numero, colonia):
-        # ("Av. Juárez", "120", "Centro") -> "Av. Juárez #120, Col. Centro"  (se guarda en direccion_sitio)
+        # ("Av. Juárez", "120", "Centro") -> "Av. Juárez #120, Col. Centro"  (se guarda en ordenes_direccion)
         texto = (calle or "").strip()
         if numero:
             texto = f"{texto} #{numero.strip()}".strip()
@@ -381,9 +465,9 @@ class ordenTrabajo:
 
     @staticmethod
     def folio(idOrden, fecha=None):
-        # (6, 2026-11-04) -> "V-2026-006"
+        # Folio con formato OT-AAAA-NNNN (RN-08, DEF-02): (6, 2026-11-04) -> "OT-2026-0006"
         anio = fecha.year if isinstance(fecha, datetime.date) else datetime.date.today().year
-        return f"V-{anio}-{int(idOrden):03d}"
+        return f"OT-{anio}-{int(idOrden):04d}"
 
     @staticmethod
     def _estado(idOrden):
@@ -396,11 +480,6 @@ class ordenTrabajo:
     @property
     def idOrden(self):
         return self._idOrden
-
-    def _datos(self):
-        return (self.idCliente, self.tipo, self.direccionSitio, self.descripcion or None, self.fechaProgramada or None, self.horaInicio or None, self.status, self.montoTotal or 0, self.anticipoPagado,
-                self.concepto or None, self.cantidad or 1, self.precioUnitario, 1 if self.conIva else 0, self.montoAnticipo or 0,
-                self.calle or None, self.numero or None, self.colonia or None, self.levantadaPor or None)
 
     @property
     def idCliente(self):

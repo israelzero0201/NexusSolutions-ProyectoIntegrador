@@ -76,6 +76,9 @@ class VentasControlador(ControladorBase):
             return
         if not puede("registrar_pagos"):
             datos["monto_anticipo"] = 0     # el anticipo solo lo registra administración
+        if not puede("ver_dinero"):
+            # Quien no ve dinero no pone precio: la venta queda en $0.00 y administración lo captura después
+            datos.update(monto=0.0, precio_unitario=0.0, con_iva=True, monto_anticipo=0)
         if not puede("asignar_tecnicos"):
             datos["id_tecnico"] = None
         if not (datos.get("levantada_por") or "").strip() or datos["monto_anticipo"] > datos["monto"]:
@@ -119,6 +122,10 @@ class VentasControlador(ControladorBase):
             if datos["status"] != venta["status"] and datos["status"] in ESTADOS_SOLO_GESTION:
                 self.tiene_permiso("editar_ventas")     # muestra el aviso de sin permiso
                 return
+        if not puede("ver_dinero"):
+            # Aunque alguien mande montos, sin acceso a dinero se conserva lo que ya estaba en la BD
+            for campo in ("cantidad", "precio_unitario", "con_iva", "monto"):
+                datos[campo] = venta[campo]
         # Quién levantó la venta no cambia; solo se puede llenar si estaba vacío
         if venta["levantada_por"]:
             datos["levantada_por"] = venta["levantada_por"]

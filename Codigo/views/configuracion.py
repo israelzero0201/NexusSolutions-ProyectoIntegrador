@@ -12,7 +12,7 @@ class Configuracion(ctk.CTkFrame):
         self.modo, self.acento = tema_guardado()
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "configuracion", users=users, settings=settings)
         self._build_content()
 

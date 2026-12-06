@@ -1,7 +1,7 @@
 from views.estilos import (Colors, Fonts, Sizes, primary_button, search_input, select_input,
                            data_table, table_footer, ctk, sidebar, header)
 from settings import sesion
-from settings.permisos import ROLES, normalizar
+from settings.permisos import ROLES, normalizar, puede
 from models.trabajador import Trabajadores
 
 POR_PAGINA = 6
@@ -14,6 +14,7 @@ class Usuarios(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
         self.nuevo_usuario = nuevo_usuario
+        self.puede_editar = puede("editar_usuarios")     # solo el Dueño; los demás roles solo consultan
         self.editar_usuario = editar_usuario
 
         self.pagina = 1
@@ -21,7 +22,7 @@ class Usuarios(ctk.CTkFrame):
         self.filtrados = []
         self.usuarios = self._cargar_usuarios()
 
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "usuarios", users=users, settings=settings)
         self._build_content()
         self._refrescar()
@@ -55,11 +56,13 @@ class Usuarios(ctk.CTkFrame):
         top.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(top, text="Usuarios", font=Fonts.H1(), text_color=Colors.TEXT_TITLE,
                      anchor="w").grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(top, text="Da de alta a tu equipo y define el nivel de acceso de cada quien.",
-                     font=Fonts.BODY(), text_color=Colors.TEXT_MUTED, anchor="w"
+        subtitulo = ("Da de alta a tu equipo y define el nivel de acceso de cada quien." if self.puede_editar
+                     else "Consulta a tu equipo de trabajo. Solo el dueño puede agregar o modificar usuarios.")
+        ctk.CTkLabel(top, text=subtitulo, font=Fonts.BODY(), text_color=Colors.TEXT_MUTED, anchor="w"
                      ).grid(row=1, column=0, sticky="w")
-        primary_button(top, "Nuevo usuario", command=self.nuevo_usuario, icon="+",
-                       width=150).grid(row=0, column=1, rowspan=2, sticky="e")
+        if self.puede_editar:
+            primary_button(top, "Nuevo usuario", command=self.nuevo_usuario, icon="+",
+                           width=150).grid(row=0, column=1, rowspan=2, sticky="e")
 
         # Equipo de trabajo
         activos = sum(1 for u in self.usuarios if u["estado"].lower() == "activo")
@@ -129,7 +132,7 @@ class Usuarios(ctk.CTkFrame):
         filas = [[u["clave"], u["nombre"], u["usuario"], u["rol"], u["especialidad"], u["estado"]]
                  for u in visibles]
         tabla = data_table(self.tabla_holder, columnas, filas,
-                           action_text="Editar", on_action=self._abrir_edicion)
+                           action_text="Editar" if self.puede_editar else "Ver", on_action=self._abrir_edicion)
         tabla.pack(fill="x")
         table_footer(tabla, inicio, len(visibles), total, self.pagina, self.paginas, self._ir_a_pagina)
 
