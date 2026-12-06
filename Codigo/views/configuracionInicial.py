@@ -1,12 +1,12 @@
 from views.estilos import (enfocar_despues, Colors, Fonts, Sizes, primary_button, link_button, brand_logo,
                            campo_formulario, campo_select, ctk)
 from views.formularioUsuario import validar_campos_usuario
-from configuraciones import generalConfiguracion
-from configuraciones.permisos import GESTION, descripcion_rol
+from settings import generalConfiguracion
+from settings.permisos import DUENO, descripcion_rol
 
 class ConfiguracionInicial(ctk.CTkFrame):
-    # Aparece solo cuando en la BD no hay ningún usuario activo de Ingeniero, Administrativo o Dueño.
-    # Sirve para crear la primera cuenta con acceso completo; después todo se hace desde Usuarios.
+    # Aparece solo cuando en la BD no hay ningún Dueño activo (el único rol que puede dar de alta usuarios).
+    # Sirve para crear la primera cuenta con acceso total; después todo se hace desde Usuarios.
     def __init__(self, master, crear_administrador, ir_a_login):
         super().__init__(master, fg_color="transparent", corner_radius=0)
         self.crear_administrador = crear_administrador
@@ -49,7 +49,7 @@ class ConfiguracionInicial(ctk.CTkFrame):
         ctk.CTkLabel(card, text="Bienvenido a Eclipcom", font=Fonts.H1(),
                      text_color=Colors.TEXT_TITLE, anchor="w"
                      ).grid(row=1, column=0, columnspan=2, sticky="w", padx=pad, pady=(14, 4))
-        ctk.CTkLabel(card, text="Todavía no hay ningún administrador. Crea la primera cuenta con acceso completo;\n"
+        ctk.CTkLabel(card, text="Todavía no hay ningún dueño registrado. Crea la primera cuenta con acceso total;\n"
                                 "después podrás dar de alta a ingenieros, administrativos y técnicos desde Usuarios.",
                      font=Fonts.SMALL(), text_color=Colors.TEXT_MUTED, anchor="w", justify="left"
                      ).grid(row=2, column=0, columnspan=2, sticky="w", padx=pad, pady=(0, 18))
@@ -64,13 +64,13 @@ class ConfiguracionInicial(ctk.CTkFrame):
         marco, self.confirmacion = campo_formulario(card, "Confirmar contraseña *", "Repite la contraseña", show="•")
         marco.grid(row=4, column=1, sticky="new", padx=(8, pad), pady=(4, 0))
 
-        # Solo roles con acceso completo
+        # Solo el Dueño puede dar de alta usuarios, así que la primera cuenta es de Dueño
         marco, self.var_rol, _, self.lbl_rol = campo_select(
-            card, "Rol *", list(GESTION), "Administrativo", command=self._mostrar_rol,
-            ayuda=descripcion_rol("Administrativo"))
+            card, "Rol *", list(DUENO), "Dueño", command=self._mostrar_rol,
+            ayuda=descripcion_rol("Dueño"))
         marco.grid(row=5, column=0, sticky="new", padx=(pad, 8), pady=(4, 0))
 
-        primary_button(card, "Crear administrador", command=self.crear, icon=""
+        primary_button(card, "Crear cuenta de dueño", command=self.crear, icon=""
                        ).grid(row=6, column=0, columnspan=2, sticky="ew", padx=pad, pady=(16, 8))
 
         acceso = ctk.CTkFrame(card, fg_color="transparent")

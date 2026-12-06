@@ -1,15 +1,16 @@
 from views.estilos import (enfocar_despues, Colors, Fonts, Sizes, primary_button, outline_button, danger_button, campo_formulario,
                            campo_select, marcar_error, deshabilitar, form_card, page_header, confirmar,
                            salir_sin_guardar, dialogo, text_input, ctk, sidebar, header, ROLES)
-from configuraciones import sesion
-from configuraciones.permisos import normalizar, descripcion_rol, puede
-from trabajadores.trabajadores import Trabajadores
+from settings import sesion
+from settings.permisos import normalizar, descripcion_rol, puede
+from models.trabajador import Trabajadores
 
 ESTADOS = {"activo": "Activo", "inactivo": "Inactivo"}
 MIN_CONTRASENA = 4
 AYUDA_ROLES = ("Técnico: consulta ventas y clientes, registra ventas nuevas, actualiza algunos datos y escribe en la bitácora.\n"
-               "Administrativo: acceso completo, pero no elimina usuarios, pagos ni la bitácora.\n"
-               "Ingeniero y Dueño: acceso completo, incluido eliminar.")
+               "Ingeniero: gestiona ventas y clientes, consulta usuarios; no ve dinero ni modifica usuarios.\n"
+               "Administrativo: gestiona ventas, clientes y pagos, ve el dinero y consulta usuarios; no modifica usuarios.\n"
+               "Dueño: acceso total, incluido agregar, modificar y eliminar usuarios.")
 
 def validar_campos_usuario(nombre, usuario, contrasena, confirmacion, pedir_contrasena, excluir=None):
     # Recibe las cajas de texto, marca los errores y regresa True si todo está bien.
@@ -57,12 +58,15 @@ class FormularioUsuario(ctk.CTkFrame):
         self.usuario_bd = usuario
         self.users = users
         self.nuevo = usuario is None
+        # Ingeniero y Administrativo solo pueden ver al usuario; solo el Dueño lo modifica
+        self.solo_lectura = not self.nuevo and not puede("editar_usuarios")
         # Nadie puede cambiar su propio rol ni desactivarse (así no se queda sin acceso)
         self.propio = not self.nuevo and usuario[0] == sesion.actual().get("id")
-        master.title("Eclipcom - Nuevo usuario" if self.nuevo else "Eclipcom - Editar usuario")
+        master.title("Eclipcom - Nuevo usuario" if self.nuevo
+                     else "Eclipcom - Usuario" if self.solo_lectura else "Eclipcom - Editar usuario")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        header(self)
+        header(self, lambda: self._salir(on_logout))
         sidebar(self, lambda: self._salir(on_logout), lambda: self._salir(mainMenu),
                 lambda: self._salir(customers), lambda: self._salir(orders), "usuarios", subpagina=True,
                 users=lambda: self._salir(users), settings=lambda: self._salir(settings))
@@ -84,8 +88,11 @@ class FormularioUsuario(ctk.CTkFrame):
                               "Registra a un integrante del equipo y elige su nivel de acceso.")
         else:
             clave = Trabajadores.clave(self.usuario_bd[0])
-            top = page_header(cuerpo, f"Inicio / Usuarios / {clave}", "Editar usuario",
-                              f"Actualiza los datos y el acceso de {self.usuario_bd[1]}.")
+            if self.solo_lectura:
+                titulo, subtitulo = "Usuario", f"Consulta los datos de {self.usuario_bd[1]}. Solo el dueño puede modificarlos."
+            else:
+                titulo, subtitulo = "Editar usuario", f"Actualiza los datos y el acceso de {self.usuario_bd[1]}."
+            top = page_header(cuerpo, f"Inicio / Usuarios / {clave}", titulo, subtitulo)
         # Eliminar: solo Ingeniero y Dueño, y solo a otra persona (nadie se elimina a sí mismo)
         if not self.nuevo and not self.propio and self.eliminar is not None and puede("eliminar_usuarios"):
             danger_button(top, "Eliminar usuario", command=self._dialogo_eliminar, width=150
@@ -123,13 +130,18 @@ class FormularioUsuario(ctk.CTkFrame):
             marco2, self.confirmacion = campo_formulario(acceso, "Confirmar nueva contraseña", "Repite la contraseña", show="•")
         marco.grid(row=1, column=0, sticky="new", padx=(0, 10), pady=(4, 0))
         marco2.grid(row=1, column=1, sticky="new", padx=(10, 0), pady=(4, 0))
+        if self.solo_lectura:
+            marco.grid_remove()         # en solo lectura no se muestran los campos de contraseña
+            marco2.grid_remove()
 
         marco, self.var_estado, self.menu_estado, self.lbl_estado = campo_select(
             acceso, "Estado", list(ESTADOS.values()), ESTADOS["activo"],
             ayuda="Un usuario inactivo no puede iniciar sesión.")
         marco.grid(row=2, column=0, sticky="new", padx=(0, 10), pady=(4, 0))
 
-        # Pie
+        # Pie (en solo lectura no hay pie)
+        if self.solo_lectura:
+            return
         pie = ctk.CTkFrame(cuerpo, fg_color="transparent")
         pie.grid(row=4, column=0, sticky="ew", pady=(16, 0))
         pie.grid_columnconfigure(0, weight=1)
@@ -160,6 +172,9 @@ class FormularioUsuario(ctk.CTkFrame):
             deshabilitar(self.menu_rol)
             deshabilitar(self.menu_estado)
             self.lbl_estado.configure(text="No puedes cambiar tu propio rol ni desactivarte.")
+        if self.solo_lectura:
+            for campo in (self.nombre, self.especialidad, self.usuario, self.menu_rol, self.menu_estado):
+                deshabilitar(campo)
 
     def _mostrar_rol(self, _valor=None):
         self.lbl_rol.configure(text=descripcion_rol(self.var_rol.get()))

@@ -1,7 +1,7 @@
 from views.estilos import (Colors, Fonts, Sizes, primary_button, outline_button, search_input,
                            data_table, table_footer, telefono_txt, ctk, sidebar, header)
-from configuraciones.permisos import puede
-from cliente.cliente import Clientes
+from settings.permisos import puede
+from models.cliente import Clientes
 
 POR_PAGINA = 6
 
@@ -22,7 +22,7 @@ class Customers(ctk.CTkFrame):
         self.filtrados = []
         self.clientes = self._cargar_clientes()
 
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "clientes", users=users, settings=settings)
         self._build_content()
         self._refrescar()

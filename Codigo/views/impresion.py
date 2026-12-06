@@ -6,7 +6,8 @@ import webbrowser
 from pathlib import Path
 
 from views.estilos import dinero, telefono_txt
-from ordenes.ordenes import ordenTrabajo
+from models.orden import ordenTrabajo
+from settings.permisos import puede
 
 # Hoja para imprimir el detalle de una venta. Se genera un archivo HTML y se abre en el navegador,
 # que muestra el cuadro de impresión (ahí también se puede elegir "Guardar como PDF").
@@ -116,26 +117,9 @@ def generar_html(venta, cliente, tecnicos, impreso_por):
     bitacora_html = (f"<div class='bitacora'>{_e(bitacora)}</div>" if bitacora
                      else "<div class='bitacora vacio'>Sin notas en la bitácora.</div>")
 
-    return f"""<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><title>{folio} · Eclipcom</title><style>{ESTILO}</style></head>
-<body>
-<div class="barra"><button onclick="window.print()">🖨 Imprimir</button></div>
-<div class="hoja">
-<header>
-  <div class="empresa">{logo_empresa}</div>
-  <div class="folio"><h1>Venta {folio}</h1><span>Estado: {_e(ESTADOS.get(venta['status'], venta['status']))}</span></div>
-</header>
-
-<h2>Datos de la venta</h2>
-<div class="datos">
-  {cliente_html}
-  <div><span>Proyecto</span>{_e(venta['proyecto'])}</div><div><span>Tipo de servicio</span>{_e(TIPOS.get(venta['tipo'], venta['tipo']))}</div>
-  <div><span>Fecha de venta</span>{_fecha(venta['fecha'])}</div><div><span>Hora de inicio</span>{_hora(venta['hora'])}</div>
-  <div><span>Dirección del sitio</span>{_e(direccion or '—')}</div><div><span>Levantada por</span>{_e(venta['levantada_por'] or '—')}</div>
-  <div><span>Técnicos</span>{_e(tecnicos_txt)}</div>
-</div>
-
-<h2>Concepto</h2>
+    ve_dinero = puede("ver_dinero")
+    if ve_dinero:
+        bloque_montos = f"""<h2>Concepto</h2>
 <table>
   <tr><th>Concepto</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr>
   <tr><td>{_e(desglose['concepto'])}</td><td class="num">{desglose['cantidad']}</td>
@@ -156,6 +140,36 @@ def generar_html(venta, cliente, tecnicos, impreso_por):
   <tr><td>Pagado</td><td class="num">{dinero(cuenta['pagado'])}</td></tr>
   <tr class="fuerte"><td>Saldo pendiente</td><td class="num">{dinero(cuenta['saldo'])}</td></tr>
 </table>
+"""
+    else:
+        # Sin acceso a dinero la hoja lleva solo el concepto y la cantidad, sin precios, totales ni pagos
+        bloque_montos = f"""<h2>Concepto</h2>
+<table>
+  <tr><th>Concepto</th><th class="num">Cantidad</th></tr>
+  <tr><td>{_e(desglose['concepto'])}</td><td class="num">{desglose['cantidad']}</td></tr>
+</table>"""
+        bitacora_html = bitacora_html if not bitacora else f"<div class='bitacora'>{_e(ordenTrabajo.ocultar_montos(bitacora))}</div>"
+
+    return f"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>{folio} · Eclipcom</title><style>{ESTILO}</style></head>
+<body>
+<div class="barra"><button onclick="window.print()">🖨 Imprimir</button></div>
+<div class="hoja">
+<header>
+  <div class="empresa">{logo_empresa}</div>
+  <div class="folio"><h1>Venta {folio}</h1><span>Estado: {_e(ESTADOS.get(venta['status'], venta['status']))}</span></div>
+</header>
+
+<h2>Datos de la venta</h2>
+<div class="datos">
+  {cliente_html}
+  <div><span>Proyecto</span>{_e(venta['proyecto'])}</div><div><span>Tipo de servicio</span>{_e(TIPOS.get(venta['tipo'], venta['tipo']))}</div>
+  <div><span>Fecha de venta</span>{_fecha(venta['fecha'])}</div><div><span>Hora de inicio</span>{_hora(venta['hora'])}</div>
+  <div><span>Dirección del sitio</span>{_e(direccion or '—')}</div><div><span>Levantada por</span>{_e(venta['levantada_por'] or '—')}</div>
+  <div><span>Técnicos</span>{_e(tecnicos_txt)}</div>
+</div>
+
+{bloque_montos}
 
 <h2>Bitácora</h2>
 {bitacora_html}

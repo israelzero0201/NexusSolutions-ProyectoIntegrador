@@ -3,8 +3,9 @@ import datetime
 from views.estilos import (Colors, Fonts, Sizes, MESES, primary_button, search_input, select_input,
                            data_table, table_footer, success_banner, fecha_corta, dinero,
                            sidebar, ctk, header)
-from ordenes.ordenes import ordenTrabajo
-from cliente.cliente import Clientes
+from models.orden import ordenTrabajo
+from models.cliente import Clientes
+from settings.permisos import puede
 
 POR_PAGINA = 6
 TODOS_ESTADOS = "Todos los estados"
@@ -16,6 +17,7 @@ class Ventas(ctk.CTkFrame):
         self.nueva_venta = nueva_venta
         self.ver_detalle = ver_detalle
         self.mensaje = mensaje      # Mockup 03: "Venta V-2026-007 guardada correctamente."
+        self.ve_dinero = puede("ver_dinero")      # solo Administrativo y Dueño ven totales
         master.title("Eclipcom - Ventas")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -28,7 +30,7 @@ class Ventas(ctk.CTkFrame):
 
         self.customers = customers
         self.orders = orders
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "ventas", users=users, settings=settings)
         self._build_content()
         self._refrescar()
@@ -175,7 +177,7 @@ class Ventas(ctk.CTkFrame):
         total = sum(v["total"] for v in del_periodo)
         self.lbl_periodo.configure(text=etiqueta)
         self.lbl_conteo.configure(text=f"{len(del_periodo)} ventas registradas")
-        self.lbl_total.configure(text=f"{dinero(total)} MXN")
+        self.lbl_total.configure(text=f"{dinero(total)} MXN" if self.ve_dinero else "")
 
     def _ir_a_pagina(self, numero):
         if 1 <= numero <= self.paginas:
@@ -198,10 +200,12 @@ class Ventas(ctk.CTkFrame):
             return
 
         # Columna Técnico: todos los roles pueden ver a quién se asignó cada venta
-        columnas = [("Folio / Fecha", 2), ("Cliente", 2), ("Proyecto", 3), ("Técnico", 2),
-                    ("Total (MXN)", 2), ("Estado", 2), ("Acción", 2)]
-        filas = [[f'{v["folio"]}\n{v["fecha_txt"]}', v["cliente"], v["proyecto"], v["tecnico"],
-                dinero(v["total"]), v["estado"]] for v in visibles]
+        columnas = [("Folio / Fecha", 2), ("Cliente", 2), ("Proyecto", 3), ("Técnico", 2)]
+        if self.ve_dinero:
+            columnas.append(("Total (MXN)", 2))
+        columnas += [("Estado", 2), ("Acción", 2)]
+        filas = [[f'{v["folio"]}\n{v["fecha_txt"]}', v["cliente"], v["proyecto"], v["tecnico"]]
+                 + ([dinero(v["total"])] if self.ve_dinero else []) + [v["estado"]] for v in visibles]
         tabla = data_table(self.tabla_holder, columnas, filas,
                         action_text="Ver detalle", on_action=self._abrir_detalle)
         tabla.pack(fill="x")

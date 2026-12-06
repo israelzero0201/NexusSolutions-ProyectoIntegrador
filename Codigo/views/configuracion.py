@@ -1,7 +1,7 @@
 from views.estilos import (Colors, Fonts, Sizes, MODOS, ACENTOS, MODO_DEFAULT, ACENTO_DEFAULT, outline_button,
                            form_card, page_header, tema_guardado, ctk, sidebar, header)
-from configuraciones import generalConfiguracion, sesion
-from configuraciones.permisos import rol_actual
+from settings import generalConfiguracion, sesion
+from settings.permisos import rol_actual
 
 class Configuracion(ctk.CTkFrame):
     # Apariencia de la app en esta computadora (se guarda en config.json)
@@ -12,7 +12,7 @@ class Configuracion(ctk.CTkFrame):
         self.modo, self.acento = tema_guardado()
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        header(self)
+        header(self, on_logout)
         sidebar(self, on_logout, mainMenu, customers, orders, "configuracion", users=users, settings=settings)
         self._build_content()
 

@@ -1,6 +1,6 @@
 from views.estilos import (enfocar_despues, Colors, Fonts, Sizes, primary_button, link_button, brand_logo,
                            text_input, checkbox, dialogo, ctk)
-from configuraciones import generalConfiguracion
+from settings import generalConfiguracion
 
 INTENTOS = 3            # intentos antes de bloquear el botón
 ESPERA_SEGUNDOS = 30    # tiempo de bloqueo

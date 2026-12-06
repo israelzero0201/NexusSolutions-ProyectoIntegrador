@@ -3,9 +3,9 @@ import re
 from views.estilos import (enfocar_despues, Colors, Fonts, Sizes, primary_button, outline_button, campo_formulario,
                            marcar_error, form_card, page_header, confirmar, salir_sin_guardar, deshabilitar,
                            data_table, dialogo, telefono_txt, fecha_corta, dinero, ctk, sidebar, header)
-from configuraciones.permisos import puede
-from cliente.cliente import Clientes
-from ordenes.ordenes import ordenTrabajo
+from settings.permisos import puede
+from models.cliente import Clientes
+from models.orden import ordenTrabajo
 
 PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 
@@ -28,7 +28,7 @@ class FormularioCliente(ctk.CTkFrame):
             master.title("Eclipcom - Cliente" if self.solo_lectura else "Eclipcom - Editar cliente")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        header(self)
+        header(self, lambda: self._salir(on_logout))
         # Si hay cambios sin guardar, el menú lateral también pregunta antes de salir
         sidebar(self, lambda: self._salir(on_logout), lambda: self._salir(mainMenu),
                 lambda: self._salir(customers), lambda: self._salir(orders), "clientes", subpagina=True,
@@ -115,11 +115,14 @@ class FormularioCliente(ctk.CTkFrame):
             ctk.CTkLabel(lista, text="Este cliente todavía no tiene ventas registradas.", font=Fonts.SMALL(),
                          text_color=Colors.TEXT_MUTED, anchor="w").grid(row=0, column=0, sticky="w")
             return
-        columnas = [("Folio / Fecha", 2), ("Proyecto", 3), ("Técnico", 2), ("Total (MXN)", 2),
-                    ("Estado", 2), ("Acción", 2)]
+        ve_dinero = puede("ver_dinero")
+        columnas = [("Folio / Fecha", 2), ("Proyecto", 3), ("Técnico", 2)]
+        if ve_dinero:
+            columnas.append(("Total (MXN)", 2))
+        columnas += [("Estado", 2), ("Acción", 2)]
         filas = [[f'{ordenTrabajo.folio(v["id"], v["fecha"])}\n{fecha_corta(v["fecha"])}', v["proyecto"] or "",
-                  v["tecnicos"] or "Sin asignar", dinero(v["monto"]),
-                  str(v["status"]).replace("_", " ").capitalize()] for v in ventas]
+                  v["tecnicos"] or "Sin asignar"] + ([dinero(v["monto"])] if ve_dinero else [])
+                 + [str(v["status"]).replace("_", " ").capitalize()] for v in ventas]
         self.ids_ventas = {fila[0]: v["id"] for fila, v in zip(filas, ventas)}
         data_table(lista, columnas, filas, action_text="Ver detalle",
                    on_action=self._abrir_venta if self.ver_venta else None).grid(row=0, column=0, sticky="ew")

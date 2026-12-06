@@ -4,11 +4,12 @@ from views.estilos import (enfocar_despues, Colors, Fonts, Sizes, primary_button
                            select_input, campo_formulario, campo_select, marcar_error, deshabilitar, form_card,
                            page_header, help_icon, confirmar, salir_sin_guardar, dialogo, dinero,
                            telefono_txt, iniciales, text_area, texto_de, danger_button, ctk, sidebar, header)
-from configuraciones import sesion
-from configuraciones.permisos import puede, rol_actual, campos_parciales_txt, CAMPOS_VENTA_PARCIAL, ESTADOS_SOLO_GESTION
-from ordenes.ordenes import ordenTrabajo
-from cliente.cliente import Clientes
-from trabajadores.trabajadores import Trabajadores
+from views.selectores import campo_fecha, campo_hora
+from settings import sesion
+from settings.permisos import puede, rol_actual, campos_parciales_txt, CAMPOS_VENTA_PARCIAL, ESTADOS_SOLO_GESTION
+from models.orden import ordenTrabajo
+from models.cliente import Clientes
+from models.trabajador import Trabajadores
 
 IVA = 0.16
 CON_IVA = "Con IVA"
@@ -80,6 +81,8 @@ class FormularioVenta(ctk.CTkFrame):
         self.nueva = venta is None
         # Edición completa: venta nueva o rol con "editar_ventas". Si no, solo CAMPOS_VENTA_PARCIAL
         self.completo = self.nueva or puede("editar_ventas")
+        # Solo Administrativo y Dueño ven precios, totales, anticipos, pagos y saldos
+        self.ve_dinero = puede("ver_dinero")
         self.editando_concepto = self.nueva     # en el detalle el concepto se edita con "Editar concepto"
         self.monto_original = 0.0
         self.subtotal_original = 0.0
@@ -99,7 +102,7 @@ class FormularioVenta(ctk.CTkFrame):
         master.title("Eclipcom - Nueva venta" if self.nueva else "Eclipcom - Detalle de venta")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        header(self)
+        header(self, lambda: self._salir(on_logout))
         # Si hay cambios sin guardar, el menú lateral también pregunta antes de salir
         sidebar(self, lambda: self._salir(on_logout), lambda: self._salir(mainMenu),
                 lambda: self._salir(customers), lambda: self._salir(orders), "ventas", subpagina=True,
@@ -196,8 +199,8 @@ class FormularioVenta(ctk.CTkFrame):
         marco, self.proyecto = campo_formulario(datos, "Nombre del proyecto *",
                                                 "Ej. Instalación de cámaras en oficina")
         marco.grid(row=0, column=1, sticky="new", padx=10)
-        marco, self.fecha = campo_formulario(datos, "Fecha de venta *", "dd/mm/aaaa",
-                                             ayuda="Fecha en que se acordó la venta.")
+        marco, self.fecha = campo_fecha(datos, "Fecha de venta *",
+                                        ayuda="Fecha en que se acordó la venta.")
         marco.grid(row=0, column=2, sticky="new", padx=(10, 0))
 
         # Debajo del cliente: CL-001 · Estudio Aurora · mariana@aurora.mx · 618 525 2789
@@ -208,7 +211,7 @@ class FormularioVenta(ctk.CTkFrame):
         marco, self.var_tipo, self.menu_tipo, _ = campo_select(datos, "Tipo de servicio", list(TIPOS.values()),
                                                                TIPOS["instalacion"])
         marco.grid(row=2, column=0, sticky="new", padx=(0, 10), pady=(4, 0))
-        marco, self.hora = campo_formulario(datos, "Hora de inicio", "hh:mm", ayuda="Formato 24 h. Opcional.")
+        marco, self.hora = campo_hora(datos, "Hora de inicio", ayuda="Formato 24 h. Opcional.", opcional=True)
         marco.grid(row=2, column=1, sticky="new", padx=10, pady=(4, 0))
         marco, self.levantada = campo_formulario(datos, "Levantada por *", "Nombre de quien llena la venta",
                                                  ayuda="Quién llenó este formulario.")
@@ -239,7 +242,9 @@ class FormularioVenta(ctk.CTkFrame):
 
     def _build_conceptos(self, cuerpo):
         titulo = "Conceptos de venta" if self.nueva else "Conceptos y estado"
-        card, conceptos = form_card(cuerpo, titulo, "Moneda: MXN", columnas=1)
+        card, conceptos = form_card(cuerpo, titulo,
+                                    "Moneda: MXN" if self.ve_dinero else "Los montos solo los ve administración",
+                                    columnas=1)
         card.grid(row=3, column=0, sticky="ew", pady=(16, 0))
 
         # Tabla de un concepto: Concepto | Cantidad | Precio unitario | Importe
@@ -248,9 +253,9 @@ class FormularioVenta(ctk.CTkFrame):
         marco_tabla.grid(row=0, column=0, sticky="ew")
         tabla = ctk.CTkFrame(marco_tabla, fg_color="transparent", corner_radius=0)
         tabla.pack(fill="x", padx=1, pady=1)
-        for i, peso in enumerate((4, 1, 2, 2)):
+        for i, peso in enumerate((4, 1, 2, 2) if self.ve_dinero else (6, 1, 0, 0)):
             tabla.grid_columnconfigure(i, weight=peso, uniform="concepto")
-        for i, titulo in enumerate(("Concepto *", "Cantidad", "Precio unitario", "Importe")):
+        for i, titulo in enumerate(("Concepto *", "Cantidad", "Precio unitario", "Importe")[:4 if self.ve_dinero else 2]):
             ctk.CTkLabel(tabla, text=titulo, font=Fonts.get(11, "bold"),
                          text_color=Colors.TEXT_ON_DARK, fg_color=Colors.PRIMARY_DARK,
                          height=Sizes.TABLE_HEADER_HEIGHT, anchor="w", corner_radius=0
@@ -268,6 +273,9 @@ class FormularioVenta(ctk.CTkFrame):
         self.lbl_importe.grid(row=1, column=3, sticky="ew", padx=16)
         for entrada in (self.cantidad, self.precio):
             entrada.bind("<KeyRelease>", self._recalcular)
+        if not self.ve_dinero:
+            self.precio.grid_remove()          # se conservan los widgets (el resto del código los usa), pero ocultos
+            self.lbl_importe.grid_remove()
 
         self.lbl_error_concepto = ctk.CTkLabel(conceptos, text="", font=Fonts.TINY(), height=18,
                                                text_color=Colors.ERROR, anchor="w")
@@ -316,9 +324,11 @@ class FormularioVenta(ctk.CTkFrame):
             marco.grid(row=0, column=0, sticky="nw", padx=(0, 12))
             self.anticipo.configure(width=170)
             self.anticipo.bind("<KeyRelease>", self._recalcular)
-            marco, self.fecha_anticipo = campo_formulario(fila_anticipo, "Fecha del anticipo", "dd/mm/aaaa")
+            marco, self.fecha_anticipo = campo_fecha(fila_anticipo, "Fecha del anticipo", opcional=True)
             marco.grid(row=0, column=1, sticky="nw")
             self.fecha_anticipo.configure(width=150)
+            if not self.ve_dinero:
+                fila_anticipo.pack_forget()
 
         # Derecha: Con IVA / Sin IVA y los totales
         totales = ctk.CTkFrame(abajo, fg_color="transparent")
@@ -338,6 +348,8 @@ class FormularioVenta(ctk.CTkFrame):
                      ).grid(row=4, column=0, columnspan=2, sticky="ew", pady=6)
         self.lbl_anticipo = self._fila_total(totales, 5, "Anticipo" if self.nueva else "Pagado")
         self.lbl_saldo = self._fila_total(totales, 6, "Saldo pendiente", grande=True)
+        if not self.ve_dinero:
+            totales.grid_remove()
 
     def _fila_total(self, parent, fila, texto, ayuda=None, grande=False):
         etiqueta = ctk.CTkFrame(parent, fg_color="transparent")
@@ -392,7 +404,7 @@ class FormularioVenta(ctk.CTkFrame):
 
     def _build_pagos(self, cuerpo):
         # Precio inicial y cada anticipo/abono con su fecha y lo que resta después
-        if self.nueva:
+        if self.nueva or not self.ve_dinero:
             return
         cuenta = self.cuenta
         card, cuerpo_pagos = form_card(cuerpo, "Pagos y saldo", f"Precio inicial: {dinero(cuenta['total'])}", columnas=3)
@@ -445,6 +457,8 @@ class FormularioVenta(ctk.CTkFrame):
             aviso = "Solo administración registra anticipos y abonos."
         elif self.venta["status"] == "cancelada":
             aviso = "La venta está cancelada; ya no se registran pagos."
+        elif cuenta["total"] <= 0:
+            aviso = "Falta definir el precio: usa «Editar concepto» en la tarjeta de arriba."
         elif cuenta["saldo"] <= 0:
             aviso = "✓ La venta está liquidada."
         else:
@@ -496,7 +510,10 @@ class FormularioVenta(ctk.CTkFrame):
             return
         self.txt_bitacora.configure(state="normal")
         self.txt_bitacora.delete("1.0", "end")
-        self.txt_bitacora.insert("1.0", (texto or "").strip() or SIN_NOTAS)
+        texto = (texto or "").strip()
+        if not self.ve_dinero:
+            texto = ordenTrabajo.ocultar_montos(texto)      # sin acceso a dinero, los montos de las notas se tapan
+        self.txt_bitacora.insert("1.0", texto or SIN_NOTAS)
         self.txt_bitacora.configure(state="disabled")
         self.txt_bitacora.see("end")
 
@@ -601,6 +618,12 @@ class FormularioVenta(ctk.CTkFrame):
         for entrada in (self.concepto, self.cantidad, self.precio):
             entrada.configure(state=estado, fg_color=fondo)
         self.seg_iva.configure(state=estado)
+        if not self.ve_dinero:
+            # Sin acceso a dinero no se toca el precio ni el IVA; en una venta ya registrada tampoco la cantidad
+            self.precio.configure(state="disabled", fg_color=Colors.INPUT_DISABLED)
+            self.seg_iva.configure(state="disabled")
+            if not self.nueva:
+                self.cantidad.configure(state="disabled", fg_color=Colors.INPUT_DISABLED)
 
     def _editar_concepto(self):
         self.editando_concepto = True
@@ -638,7 +661,7 @@ class FormularioVenta(ctk.CTkFrame):
 
     def _calcular(self):
         # Regresa (subtotal, iva, total, con_iva)
-        if self.editando_concepto:
+        if self.editando_concepto and (self.ve_dinero or self.nueva):
             cantidad, precio = self._leer_concepto()
             subtotal = round(cantidad * precio, 2) if cantidad and precio else 0.0
             con_iva = self.var_iva.get() == CON_IVA
@@ -702,7 +725,7 @@ class FormularioVenta(ctk.CTkFrame):
             cantidad, precio = self._leer_concepto()
             sin_concepto = not self.concepto.get().strip()
             mala_cantidad = cantidad is None or cantidad < 1
-            mal_precio = precio is None or precio <= 0
+            mal_precio = self.ve_dinero and (precio is None or precio <= 0)
             marcar_error(self.concepto, "x" if sin_concepto else "")
             marcar_error(self.cantidad, "x" if mala_cantidad else "")
             marcar_error(self.precio, "x" if mal_precio else "")
@@ -711,7 +734,8 @@ class FormularioVenta(ctk.CTkFrame):
                 valido = False
             elif mala_cantidad or mal_precio:
                 self.lbl_error_concepto.configure(
-                    text="La cantidad debe ser un número entero mayor a 0 y el precio un importe mayor a 0.")
+                    text="La cantidad debe ser un número entero mayor a 0"
+                         + (" y el precio un importe mayor a 0." if self.ve_dinero else "."))
                 valido = False
             else:
                 self.lbl_error_concepto.configure(text="")
@@ -729,7 +753,7 @@ class FormularioVenta(ctk.CTkFrame):
             fecha_ok = not anticipo or self._leer_fecha(self.fecha_anticipo) is not None
             marcar_error(self.fecha_anticipo, "" if fecha_ok else "Usa dd/mm/aaaa.")
             valido = valido and fecha_ok
-        elif not self.nueva and self.editando_concepto and total < self.cuenta["pagado"]:
+        elif not self.nueva and self.ve_dinero and self.editando_concepto and total < self.cuenta["pagado"]:
             # Al editar el concepto, el total no puede quedar por debajo de lo ya pagado
             self.lbl_error_concepto.configure(
                 text=f"El total no puede ser menor que lo ya pagado ({dinero(self.cuenta['pagado'])}).")
@@ -756,7 +780,18 @@ class FormularioVenta(ctk.CTkFrame):
             "status": "pendiente" if self.nueva else clave_de(ESTADOS, self.var_estado.get()),
             "id_tecnico": self.tecnicos_libres.get(self.var_tecnico.get()) if self.var_tecnico else None,
         }
-        if self.editando_concepto:
+        if self.editando_concepto and not self.ve_dinero:
+            cantidad, _ = self._leer_concepto()
+            if self.nueva:
+                # Venta nueva sin acceso a dinero: queda en $0.00 y administración captura el precio después
+                datos.update(concepto=self.concepto.get().strip(), cantidad=cantidad, precio_unitario=0.0,
+                             con_iva=True, monto=0.0)
+            else:
+                # Solo cambia el texto del concepto; cantidad, precio, IVA y total se quedan como estaban
+                v = self.venta
+                datos.update(concepto=self.concepto.get().strip(), cantidad=v["cantidad"],
+                             precio_unitario=v["precio_unitario"], con_iva=v["con_iva"], monto=v["monto"])
+        elif self.editando_concepto:
             cantidad, precio = self._leer_concepto()
             datos.update(concepto=self.concepto.get().strip(), cantidad=cantidad, precio_unitario=precio,
                          con_iva=con_iva, monto=total)
@@ -864,7 +899,7 @@ class FormularioVenta(ctk.CTkFrame):
             m.grid(row=0, column=0, sticky="new", padx=(0, 6))
             m, campos["monto"] = campo_formulario(marco, "Monto *", "$0.00", ayuda=f"Máximo {dinero(saldo)}")
             m.grid(row=0, column=1, sticky="new", padx=(6, 0))
-            m, campos["fecha"] = campo_formulario(marco, "Fecha *", "dd/mm/aaaa")
+            m, campos["fecha"] = campo_fecha(marco, "Fecha *")
             m.grid(row=1, column=0, sticky="new", padx=(0, 6))
             campos["fecha"].insert(0, datetime.date.today().strftime("%d/%m/%Y"))
             m, campos["nota"] = campo_formulario(marco, "Nota", "Ej. transferencia, efectivo")

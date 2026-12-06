@@ -2,7 +2,7 @@ import sys
 import tkinter
 from pathlib import Path
 import customtkinter as ctk
-from configuraciones import generalConfiguracion, sesion, permisos
+from settings import generalConfiguracion, sesion, permisos
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -134,8 +134,8 @@ def aplicar_tema(modo, acento):
 
 
 # Ícono de la app (la "E" del logo) para la ventana, los diálogos y la barra de tareas
-ICONO_ICO = Path(__file__).resolve().parent.parent / "recursos" / "eclipcom.ico"
-ICONO_PNG = Path(__file__).resolve().parent.parent / "recursos" / "eclipcom.png"
+ICONO_ICO = Path(__file__).resolve().parent.parent / "resources" / "eclipcom.ico"
+ICONO_PNG = Path(__file__).resolve().parent.parent / "resources" / "eclipcom.png"
 
 
 def poner_icono(ventana):
@@ -246,25 +246,52 @@ def sidebar_button(parent, text, command, icon="", active=False):
 
 
 def module_card(parent, icon, title, description, counter_text, button_text, command, wrap=380):
+    # Tarjeta de módulo: ocupa todo el espacio que le da la cuadrícula; el botón queda abajo
     card = ctk.CTkFrame(parent, fg_color=Colors.ACCENT_LIGHT,
                         corner_radius=Sizes.CARD_RADIUS)
     card.grid_columnconfigure(0, weight=1)
+    card.grid_rowconfigure(2, weight=1)
 
     top = ctk.CTkFrame(card, fg_color="transparent")
-    top.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 0))
+    top.grid(row=0, column=0, sticky="ew", padx=28, pady=(18, 0))
     top.grid_columnconfigure(1, weight=1)
-    ctk.CTkLabel(top, text=icon, font=Fonts.get(20), text_color=Colors.TEXT_TITLE
+    ctk.CTkLabel(top, text=icon, font=Fonts.get(26), text_color=Colors.TEXT_TITLE
                  ).grid(row=0, column=0, sticky="w")
-    ctk.CTkLabel(top, text=counter_text, font=Fonts.TINY(), text_color=Colors.TEXT_TITLE
+    ctk.CTkLabel(top, text=counter_text, font=Fonts.SMALL(), text_color=Colors.TEXT_TITLE
                  ).grid(row=0, column=1, sticky="e")
 
-    ctk.CTkLabel(card, text=title, font=Fonts.H2(), text_color=Colors.TEXT_TITLE,
-                 anchor="w").grid(row=1, column=0, sticky="w", padx=20, pady=(10, 4))
-    ctk.CTkLabel(card, text=description, font=Fonts.SMALL(), text_color=Colors.TEXT_TITLE,
-                 anchor="w", justify="left", wraplength=wrap
-                 ).grid(row=2, column=0, sticky="w", padx=20)
-    primary_button(card, button_text, command=command).grid(
-        row=3, column=0, sticky="w", padx=20, pady=(16, 20))
+    ctk.CTkLabel(card, text=title, font=Fonts.get(22, "bold"), text_color=Colors.TEXT_TITLE,
+                 anchor="w").grid(row=1, column=0, sticky="w", padx=28, pady=(6, 2))
+    lbl_desc = ctk.CTkLabel(card, text=description, font=Fonts.BODY(), text_color=Colors.TEXT_TITLE,
+                            anchor="nw", justify="left", wraplength=wrap)
+    lbl_desc.grid(row=2, column=0, sticky="nw", padx=28)
+
+    # El texto se ajusta al ancho real de la tarjeta (cambia con el tamaño de la ventana)
+    fuente = Fonts.BODY()
+    ancho = {"wrap": None}
+
+    def lineas_necesarias(ancho_max):
+        lineas, actual = 1, ""
+        for palabra in description.split():
+            prueba = f"{actual} {palabra}".strip()
+            if actual and fuente.measure(prueba) > ancho_max:
+                lineas += 1
+                actual = palabra
+            else:
+                actual = prueba
+        return lineas
+
+    def ajustar(e=None):
+        nuevo = max(200, min((e.width if e else wrap + 56) - 56, 560))
+        if nuevo != ancho["wrap"]:
+            ancho["wrap"] = nuevo
+            alto = lineas_necesarias(nuevo - 10) * (fuente.metrics("linespace") + 2) + 6
+            lbl_desc.configure(width=nuevo, height=alto, wraplength=nuevo)
+    ajustar()
+    card.bind("<Configure>", ajustar)
+
+    primary_button(card, button_text, command=command, width=160, height=36).grid(
+        row=3, column=0, sticky="w", padx=28, pady=(8, 18))
     return card
 
 
@@ -471,6 +498,9 @@ def deshabilitar(widget):
     # Deja un campo en solo lectura (gris) según el nivel de acceso
     if isinstance(widget, ctk.CTkEntry):
         widget.configure(state="disabled", fg_color=Colors.INPUT_DISABLED)
+        boton = getattr(widget, "boton_selector", None)      # botón de calendario o reloj (views/selectores.py)
+        if boton is not None:
+            boton.configure(state="disabled", fg_color=Colors.INPUT_DISABLED, bg_color=Colors.INPUT_DISABLED)
     else:
         widget.configure(state="disabled")
 
@@ -677,7 +707,97 @@ def guia_rapida(parent):
 # ----------------------------------------------------------------------
 # HEADER Y SIDEBAR
 # ----------------------------------------------------------------------
-def header(ventana):
+def _dentro(ruta, ancestro):
+    # True si el widget con ruta Tk "ruta" es el ancestro o está dentro de él
+    return ruta == ancestro or ruta.startswith(ancestro + ".")
+
+
+def menu_perfil(vista, perfil, nombre, rol, on_logout):
+    # Al hacer clic en el perfil (arriba a la derecha) se abre un menú con "Cerrar sesión".
+    # Se cierra al volver a hacer clic en el perfil o en cualquier otro lugar de la ventana.
+    estado = {"menu": None, "bind": None}
+    raiz = vista.winfo_toplevel()
+
+    def cerrar(_e=None):
+        if estado["bind"] is not None:
+            try:
+                raiz.unbind("<Button-1>", estado["bind"])
+            except tkinter.TclError:
+                pass
+            estado["bind"] = None
+        if estado["menu"] is not None:
+            try:
+                estado["menu"].destroy()
+            except tkinter.TclError:
+                pass
+            estado["menu"] = None
+        try:
+            perfil.configure(fg_color="transparent")
+        except tkinter.TclError:
+            pass
+
+    def clic_fuera(e):
+        if estado["menu"] is None:
+            return
+        ruta = str(e.widget)
+        if _dentro(ruta, str(estado["menu"])) or _dentro(ruta, str(perfil)):
+            return
+        cerrar()
+
+    def cerrar_sesion():
+        cerrar()
+        on_logout()
+
+    def abrir(_e=None):
+        if estado["menu"] is not None:
+            cerrar()
+            return
+        menu = ctk.CTkFrame(vista, fg_color=Colors.SURFACE, border_width=1,
+                            border_color=Colors.BORDER, corner_radius=Sizes.CARD_RADIUS, width=220)
+        menu.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(menu, text=nombre, font=Fonts.BODY_BOLD(), text_color=Colors.TEXT_TITLE,
+                     anchor="w").grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 0))
+        ctk.CTkLabel(menu, text=rol or "Sin rol", font=Fonts.TINY(), text_color=Colors.TEXT_MUTED,
+                     anchor="w").grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 12))
+        ctk.CTkFrame(menu, height=1, fg_color=Colors.BORDER, corner_radius=0
+                     ).grid(row=2, column=0, sticky="ew", padx=1)
+        ctk.CTkButton(menu, text="⇦   Cerrar sesión", command=cerrar_sesion, anchor="w",
+                      fg_color="transparent", hover_color=Colors.BG, text_color=Colors.ERROR,
+                      font=Fonts.BODY(), corner_radius=Sizes.BUTTON_RADIUS, height=36
+                      ).grid(row=3, column=0, sticky="ew", padx=8, pady=8)
+        menu.place(relx=1.0, x=-24, y=Sizes.HEADER_HEIGHT - 6, anchor="ne")
+        menu.lift()
+        estado["menu"] = menu
+        estado["bind"] = raiz.bind("<Button-1>", clic_fuera, add="+")
+        perfil.configure(fg_color=Colors.SIDEBAR_HOVER)
+
+    def entrar(_e=None):
+        perfil.configure(fg_color=Colors.SIDEBAR_HOVER)
+
+    def salir(_e=None):
+        if estado["menu"] is not None:
+            return
+        x, y = perfil.winfo_pointerxy()
+        try:
+            debajo = str(perfil.winfo_containing(x, y))
+        except (KeyError, tkinter.TclError):
+            debajo = ""
+        if not _dentro(debajo, str(perfil)):
+            perfil.configure(fg_color="transparent")
+
+    def enlazar(widget):
+        widget.bind("<Button-1>", abrir, add="+")
+        widget.bind("<Enter>", entrar, add="+")
+        widget.bind("<Leave>", salir, add="+")
+        for hijo in widget.winfo_children():
+            # Solo widgets de CTk: sus partes internas (canvas, label) ya se enlazan con su propio .bind
+            if isinstance(hijo, ctk.CTkBaseClass):
+                enlazar(hijo)
+
+    enlazar(perfil)
+
+
+def header(ventana, on_logout=None):
     datos = sesion.actual()
     nombre = datos.get("nombre") or datos.get("usuario") or "Usuario"
     rol = datos.get("rol") or ""
@@ -694,18 +814,35 @@ def header(ventana):
     right = ctk.CTkFrame(header, fg_color="transparent")
     right.grid(row=0, column=2, padx=24, sticky="e")
     ctk.CTkLabel(right, text="GESTIÓN COMERCIAL", font=Fonts.TINY(),
-                 text_color=Colors.TEXT_ON_DARK).pack(side="left", padx=(0, 20))
+                 text_color=Colors.TEXT_ON_DARK).pack(side="left", padx=(0, 12))
+
+    # Guía rápida: solo el ícono, con ayuda al pasar el cursor
+    boton_guia = ctk.CTkButton(right, text="ⓘ", width=34, height=34, corner_radius=17,
+                               font=Fonts.get(18), fg_color="transparent",
+                               hover_color=Colors.SIDEBAR_HOVER, text_color=Colors.TEXT_ON_DARK,
+                               command=lambda: guia_rapida(ventana))
+    boton_guia.pack(side="left", padx=(0, 12))
+    tooltip(boton_guia, "Guía rápida")
+
     ctk.CTkFrame(right, width=1, height=32, fg_color=Colors.TEXT_SIDEBAR_SECTION,
-                 corner_radius=0).pack(side="left", padx=(0, 20))
-    ctk.CTkLabel(right, text=iniciales(nombre), width=32, height=32, font=Fonts.get(11, "bold"),
+                 corner_radius=0).pack(side="left", padx=(0, 12))
+
+    # Perfil (usuario y rol): al hacer clic se abre el menú con "Cerrar sesión"
+    perfil = ctk.CTkFrame(right, fg_color="transparent", corner_radius=Sizes.BUTTON_RADIUS)
+    perfil.pack(side="left")
+    ctk.CTkLabel(perfil, text=iniciales(nombre), width=32, height=32, font=Fonts.get(11, "bold"),
                  text_color=Colors.AVATAR_TEXT, fg_color=Colors.AVATAR_BG,
-                 corner_radius=16).pack(side="left")
-    user = ctk.CTkFrame(right, fg_color="transparent")
-    user.pack(side="left", padx=(10, 0))
+                 corner_radius=16).pack(side="left", padx=(8, 0), pady=6)
+    user = ctk.CTkFrame(perfil, fg_color="transparent")
+    user.pack(side="left", padx=(10, 0), pady=6)
     ctk.CTkLabel(user, text=nombre, font=Fonts.SMALL(),
                  text_color=Colors.TEXT_ON_DARK, anchor="w").pack(anchor="w")
     ctk.CTkLabel(user, text=rol, font=Fonts.TINY(),
                  text_color=Colors.TEXT_SIDEBAR_SECTION, anchor="w").pack(anchor="w")
+    ctk.CTkLabel(perfil, text="▾", font=Fonts.SMALL(),
+                 text_color=Colors.TEXT_ON_DARK).pack(side="left", padx=(10, 10))
+    if on_logout is not None:
+        menu_perfil(ventana, perfil, nombre, rol, on_logout)
     return header
 
 
@@ -738,20 +875,18 @@ def sidebar(parent, on_logout, mainMenu, customers, orders, pestaña, subpagina=
         sidebar_button(side, text, command, icon, active).grid(
             row=fila, column=0, sticky="ew", padx=12, pady=2)
         fila += 1
-    sidebar_button(side, "Guía rápida", lambda: guia_rapida(parent), "ⓘ").grid(
-        row=fila, column=0, sticky="ew", padx=12, pady=2)
     if settings is not None:
         # Configuración (tema y color): disponible para todos los roles
         activa = pestaña == "configuracion"
-        fila += 1
         sidebar_button(side, "Configuración", None if activa and not subpagina else settings, "⚙", activa).grid(
             row=fila, column=0, sticky="ew", padx=12, pady=2)
+        fila += 1
 
-    side.grid_rowconfigure(fila + 1, weight=1)
+    # "Guía rápida" y "Cerrar sesión" ahora están en el encabezado (ícono ⓘ y menú del perfil)
+    side.grid_rowconfigure(fila, weight=1)
     bottom = ctk.CTkFrame(side, fg_color="transparent")
-    bottom.grid(row=fila + 2, column=0, sticky="ew", padx=12, pady=(0, 16))
-    sidebar_button(bottom, "Cerrar sesión", on_logout, "⇦").pack(fill="x")
+    bottom.grid(row=fila + 1, column=0, sticky="ew", padx=12, pady=(0, 16))
     ctk.CTkLabel(bottom, text=f"Eclipcom · {generalConfiguracion.GeneralConfig.version()}",
                  font=Fonts.TINY(), text_color=Colors.TEXT_ON_DARK, anchor="w"
-                 ).pack(anchor="w", padx=8, pady=(10, 0))
+                 ).pack(anchor="w", padx=8)
     return side
