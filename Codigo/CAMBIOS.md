@@ -1,3 +1,11 @@
+# Versión 5.4.2 (Beta 0.2.2): ajustes después de la limpieza del repositorio (6 de diciembre de 2026)
+
+- **Paginación visible:** Clientes, Ventas y Usuarios ahora tienen scroll (`CTkScrollableFrame`, el mismo que usan los formularios). Con Windows al 150 % la tabla no cabía en la pantalla y la barra de páginas quedaba oculta.
+- **main.py limpio:** la clase `App` pasa a `controllers/aplicacion.py`. `main.py` solo crea la ventana, le pone el ícono y arranca la App, como sugirió el Ing. Dagoberto Fiscal.
+- `settings/config.json` queda con la versión `Beta 0.2.2`.
+
+---
+
 # Versión 5.4.1 (Beta 0.2.1): correcciones antes de la entrega (5 de diciembre de 2026)
 
 - **DEF-02 (folio):** el folio vuelve al formato `OT-AAAA-NNNN` (RN-08), por ejemplo `OT-2026-0006`. Lo usan la lista de ventas, el detalle, la búsqueda, los mensajes y la hoja impresa.
