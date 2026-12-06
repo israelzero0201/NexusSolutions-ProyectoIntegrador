@@ -1,3 +1,16 @@
+# Versión 5.4.3 (Beta 0.2.3): código listo para el instalador (6 de diciembre de 2026)
+
+- **Instalador:** se integra al código lo que necesita el constructor del instalador (`Crear_EXE.bat`): `preparar_bd.py`, `sincronizar_bd.py`, `requirements.txt` y `sql/schema.sql`. Así el instalador empaqueta esta versión y no una anterior.
+- **Conexión configurable:** `models/conexion.py` lee los datos del servidor que guarda el instalador en `settings/db.json`. Si ese archivo no existe, usa los de siempre de XAMPP (`root` sin contraseña en `localhost`).
+- **Usuarios de prueba:** con `settings/usuarios_prueba.py`, si en el instalador se marcó la casilla, al crear al dueño se dan de alta `ingeniero`, `tecnico` y `administracion` (contraseña 1234), una sola vez.
+- **Conexión dentro del .exe:** `models/conexion.py` y `preparar_bd.py` usan la versión en Python de mysql-connector (`use_pure=True`). Empaquetada, la versión en C fallaba con "Failed raising error" y el programa no podía conectarse.
+- **Cierre sin error:** si no hay conexión, `controllers/aplicacion.py` muestra el aviso y cierra la ventana ya con el programa corriendo; antes la cerraba antes de tiempo y aparecía el error "application has been destroyed".
+- **Registro de errores:** si falla la conexión, el detalle queda en `%APPDATA%\Eclipcom\errores.log` (`settings/registro.py`).
+- `settings/db.json` e `settings/instalacion.json` se agregan a `.gitignore`, porque los genera el instalador en cada computadora y `db.json` puede llevar la contraseña del servidor.
+- `settings/config.json` queda con la versión `Beta 0.2.3`.
+
+---
+
 # Versión 5.4.2 (Beta 0.2.2): ajustes después de la limpieza del repositorio (6 de diciembre de 2026)
 
 - **Paginación visible:** Clientes, Ventas y Usuarios ahora tienen scroll (`CTkScrollableFrame`, el mismo que usan los formularios). Con Windows al 150 % la tabla no cabía en la pantalla y la barra de páginas quedaba oculta.

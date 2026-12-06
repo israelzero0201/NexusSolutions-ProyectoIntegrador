@@ -6,7 +6,7 @@ pagos y saldo, bitácora e impresión, con permisos por rol (Técnico, Ingeniero
 
 Proyecto Integrador I · Universidad Tecnológica de Durango · Grupo 4°A · septiembre-diciembre de 2026
 
-**Versión actual:** 5.4.1 (Beta 0.2.1), 5 de diciembre de 2026.
+**Versión actual:** 5.4.3 (Beta 0.2.3), 6 de diciembre de 2026.
 
 ## Integrantes y roles de Scrum
 * **Jesús Giovanni Beltrán Silva** - Product Owner
@@ -28,10 +28,14 @@ controllers/            CONTROLADOR: permisos, validaciones y navegación
     aplicacion.py       App: configura la ventana, arranca y cambia entre pantallas
     base.py             Utilidades comunes (permisos, mensajes, autor)
     inicioSesion.py, clientes.py, ventas.py, usuarios.py, configuracion.py
-settings/               Permisos por rol (permisos.py), sesión y config.json
+settings/               Permisos por rol (permisos.py), sesión, config.json, registro de errores
+                        (registro.py) y usuarios de prueba del instalador (usuarios_prueba.py)
 resources/              Íconos y logotipos
-sql/                    eclipse_ordenes.sql (esquema completo de la base de datos)
+sql/                    eclipse_ordenes.sql (para importar en phpMyAdmin) y schema.sql (lo usa el instalador)
 tests/                  Pruebas unitarias con pytest
+preparar_bd.py          Lo usa el instalador: crea la base de datos o la actualiza sin borrar datos
+sincronizar_bd.py       Lo usa el instalador: compara la base existente con sql/schema.sql
+requirements.txt        Librerías que necesita el programa
 ```
 
 ## Cómo ejecutarlo

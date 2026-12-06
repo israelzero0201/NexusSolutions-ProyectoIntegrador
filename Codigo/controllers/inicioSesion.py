@@ -55,6 +55,9 @@ class SesionControlador(ControladorBase):
         if not nuevo.insertar():
             self.respuesta_sql(False)
             return
+        # Si el instalador lo pidió, ahora que ya existe el dueño se dan de alta los usuarios de prueba
+        from settings import usuarios_prueba
+        usuarios_prueba.crear_si_corresponde()
         # Se inicia sesión directo con la cuenta recién creada
         datos = Trabajadores.iniciarSesion(usuario, contrasena)
         sesion.iniciar(datos[0], datos[1], datos[2], datos[3])

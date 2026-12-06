@@ -122,7 +122,8 @@ class App():
             messagebox.showerror(title="Eclipcom",
                                  message="No se pudo conectar con la base de datos eclipse_ordenes.\n"
                                          "Verifica que MySQL esté encendido (XAMPP) y vuelve a abrir el programa.")
-            self.ventana.destroy()
+            # Se cierra ya con mainloop corriendo; si se destruye antes, CustomTkinter truena al iniciar mainloop
+            self.ventana.after(0, self.ventana.destroy)
             return
 
         if not Trabajadores.hay_administrador():
