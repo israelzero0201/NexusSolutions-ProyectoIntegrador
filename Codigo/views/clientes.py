@@ -42,8 +42,13 @@ class Customers(ctk.CTkFrame):
 
     def _build_content(self):
         pad = Sizes.CONTENT_PAD
-        content = ctk.CTkFrame(self, fg_color=Colors.BG, corner_radius=0)
-        content.grid(row=1, column=1, sticky="nsew", padx=pad, pady=pad)
+        # Contenido con scroll: la ajusté para corregir el error de la visualizacion de multiples datos; si la tabla no cabe en la pantalla (por ejemplo, con Windows
+        # al 150 %), se puede bajar para ver la paginación. Mismo patrón que los formularios.
+        scroll = ctk.CTkScrollableFrame(self, fg_color=Colors.BG, corner_radius=0)
+        scroll.grid(row=1, column=1, sticky="nsew")
+        scroll.grid_columnconfigure(0, weight=1)
+        content = ctk.CTkFrame(scroll, fg_color="transparent")
+        content.grid(row=0, column=0, sticky="nsew", padx=pad, pady=pad)
         content.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(content, text="Inicio / Clientes", font=Fonts.TINY(),
